@@ -24,6 +24,9 @@ public class RunContext {
     public final AtomicInteger cacheHits = new AtomicInteger();
     /** True when this run must use sample fares even though a flight API key is set (public demo limit reached). */
     public volatile boolean forceSample;
+    /** The traveller's cabin and stops limit. Every flight search in the run uses them. */
+    public volatile dev.faresplit.model.Models.TripPrefs prefs = dev.faresplit.model.Models.TripPrefs.DEFAULT;
+    public final java.util.concurrent.atomic.AtomicBoolean stopsLimitHidResults = new java.util.concurrent.atomic.AtomicBoolean();
 
     public RunContext(int searchBudget, BiConsumer<String, Object> sink) {
         this.searchBudget = searchBudget;

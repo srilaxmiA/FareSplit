@@ -28,7 +28,13 @@ public class PlanController {
         this.json = json;
     }
 
-    public record PlanRequest(String request, java.math.BigDecimal paidAmount, String paidCurrency) {}
+    /** cabin: economy (default), premium_economy or business. maxStops: 0 = direct only, 1, 2, or absent for any. */
+    public record PlanRequest(String request, java.math.BigDecimal paidAmount, String paidCurrency, String cabin,
+            Integer maxStops) {
+        dev.faresplit.model.Models.TripPrefs prefs() {
+            return dev.faresplit.model.Models.TripPrefs.of(cabin, maxStops);
+        }
+    }
 
     /** The traveller's own ticket price next to the cheapest option found. All of it is arithmetic in code. */
     public record TicketComparison(java.math.BigDecimal paidAmount, String paidCurrency, java.math.BigDecimal paidHome,
@@ -94,7 +100,7 @@ public class PlanController {
                     return;
                 }
                 var run = orchestrator.runDetailed(body.request(), (type, data) -> send(emitter, type, data),
-                        decision.forceSample());
+                        decision.forceSample(), body.prefs());
                 var comparison = compare(body, run);
                 if (comparison != null) send(emitter, "ticket", comparison);
                 send(emitter, "result", run.report());
@@ -119,7 +125,8 @@ public class PlanController {
         }
         try {
             return org.springframework.http.ResponseEntity.ok(
-                    orchestrator.runDetailed(body.request(), (type, data) -> {}, decision.forceSample()).report());
+                    orchestrator.runDetailed(body.request(), (type, data) -> {}, decision.forceSample(), body.prefs())
+                            .report());
         } catch (IllegalArgumentException e) {
             return org.springframework.http.ResponseEntity.badRequest().body(Map.of("error", String.valueOf(e.getMessage())));
         } catch (Exception e) {

@@ -14,7 +14,44 @@ public final class Models {
 
     public record Stop(String airport, int nights) {}
 
-    public record TripRequest(String origin, List<Stop> stops, LocalDate startDate, int adults, boolean allowReorder) {}
+    /**
+     * cabin and maxStops are the traveller's own choices (from the page or the API), never the model's:
+     * cabin is economy, premium_economy or business; maxStops is 0 (direct only), 1, 2 or null (any).
+     */
+    public record TripRequest(String origin, List<Stop> stops, LocalDate startDate, int adults, boolean allowReorder,
+            String cabin, Integer maxStops) {
+        public TripRequest withPrefs(TripPrefs prefs) {
+            return new TripRequest(origin, stops, startDate, adults, allowReorder, prefs.cabin(), prefs.maxStops());
+        }
+    }
+
+    /** Cabin and stops limit, checked and normalised. Bad values are rejected, not guessed. */
+    public record TripPrefs(String cabin, Integer maxStops) {
+        public static final TripPrefs DEFAULT = new TripPrefs("economy", null);
+
+        public static TripPrefs of(String cabin, Integer maxStops) {
+            String c = cabin == null || cabin.isBlank() ? "economy" : cabin.strip().toLowerCase().replace(' ', '_').replace('-', '_');
+            if (c.equals("premium")) c = "premium_economy";
+            if (!List.of("economy", "premium_economy", "business").contains(c)) {
+                throw new IllegalArgumentException("cabin must be economy, premium_economy or business");
+            }
+            if (maxStops != null && (maxStops < 0 || maxStops > 2)) {
+                throw new IllegalArgumentException("maxStops must be 0 (direct only), 1 or 2, or left out for any");
+            }
+            return new TripPrefs(c, maxStops);
+        }
+
+        public String cabinLabel() {
+            return switch (cabin) {
+                case "premium_economy" -> "premium economy";
+                default -> cabin;
+            };
+        }
+
+        public String stopsLabel() {
+            return maxStops == null ? "any number of stops" : maxStops == 0 ? "direct only" : maxStops == 1 ? "up to 1 stop" : "up to 2 stops";
+        }
+    }
 
     public record Leg(int number, String from, String to, LocalDate date) {}
 

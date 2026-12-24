@@ -75,14 +75,22 @@ public class Orchestrator {
 
     /** forceSample: price this run on sample fares even if a flight API key is set (public demo limit reached). */
     public RunResult runDetailed(String request, BiConsumer<String, Object> events, boolean forceSample) {
+        return runDetailed(request, events, forceSample, dev.faresplit.model.Models.TripPrefs.DEFAULT);
+    }
+
+    /** prefs: the cabin and stops limit the traveller chose. They apply to every search in the run. */
+    public RunResult runDetailed(String request, BiConsumer<String, Object> events, boolean forceSample,
+            dev.faresplit.model.Models.TripPrefs prefs) {
         RunContext ctx = new RunContext(props.maxSearchesPerRun(), events);
+        ctx.prefs = prefs;
         ctx.forceSample = forceSample && !props.sampleData();
         if (ctx.forceSample) {
             ctx.warnings.add("The live-price limit for this public demo has been reached, so this run uses sample fares.");
         }
 
         ctx.emit("stage", "Understanding the trip");
-        TripRequest trip = intake.parse(request, ctx);
+        TripRequest trip = intake.parse(request, ctx).withPrefs(prefs);
+        ctx.log("plan", "cabin " + prefs.cabinLabel() + " · " + prefs.stopsLabel());
         List<Route> routes = planner.routes(trip);
         List<Market> markets = planner.markets(trip, props.maxMarkets());
         String home = markets.get(0).currency();
@@ -110,6 +118,11 @@ public class Orchestrator {
                 ctx.emit("desk", Map.of("market", market.code(), "status", "failed"));
             }
         });
+
+        if (ctx.stopsLimitHidResults.get()) {
+            ctx.warnings.add("Some searches found no flights that are " + prefs.stopsLabel()
+                    + ", so some ways of buying this trip are missing. Allow more stops to see them.");
+        }
 
         ctx.emit("stage", "Comparing options");
         List<Option> options = calculator.build(ctx, routes, markets, picks, rates.join());

@@ -8,6 +8,8 @@ You describe a trip in one sentence. A team of agents prices it three ways and t
 
 Optionally it also prices the cities in reverse order.
 
+You choose the cabin (economy, premium economy or business) and a stops limit (direct only, up to 1 stop, up to 2 stops, or any). Both are set on the page or in the API call (`cabin`, `maxStops`), not read from the sentence, and every search in the run uses them.
+
 Built for the Daytona HackSprint Singapore with **Spring AI 2.1** (Java 21, Spring Boot 4.1), **Daytona** sandboxes, **Qwen** (or any OpenAI-compatible model, e.g. one hosted on **Nosana**) and the SerpApi Google Flights API.
 
 ![Sample run](docs/screenshot-sample-run.png)

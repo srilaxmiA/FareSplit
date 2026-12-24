@@ -43,13 +43,15 @@ public class FlightSearchService {
     }
 
     /** The same request the skill script builds, for when the app fetches on the sandbox's behalf. */
-    String serpApiUrl(Kind kind, List<Leg> legs, Market market, int adults) {
+    String serpApiUrl(Kind kind, List<Leg> legs, Market market, int adults, dev.faresplit.model.Models.TripPrefs prefs) {
         Map<String, String> q = new LinkedHashMap<>();
         q.put("engine", "google_flights");
         q.put("hl", "en");
         q.put("gl", market.country());
         q.put("currency", market.currency());
         q.put("adults", String.valueOf(adults));
+        q.put("travel_class", travelClass(prefs.cabin()));
+        if (prefs.maxStops() != null) q.put("stops", String.valueOf(prefs.maxStops() + 1));
         q.put("api_key", props.serpapiKey());
         if (kind == Kind.MULTI_CITY) {
             List<Map<String, String>> mc = new ArrayList<>();
@@ -83,7 +85,11 @@ public class FlightSearchService {
             legArgs.add(m);
         }
         String legsJson = json.writeValueAsString(legArgs);
-        String cacheKey = market.country() + "|" + market.currency() + "|" + kind + "|" + adults + "|" + legsJson;
+        var prefs = ctx.prefs;
+        // Economy with any stops keeps the original key, so results cached before cabins existed still count.
+        boolean defaults = prefs.cabin().equals("economy") && prefs.maxStops() == null;
+        String cacheKey = market.country() + "|" + market.currency() + "|" + kind + "|" + adults + "|" + legsJson
+                + (defaults ? "" : "|" + prefs.cabin() + "|" + (prefs.maxStops() == null ? "any" : prefs.maxStops()));
 
         Object cached = ctx.searchCache.get(cacheKey);
         String raw;
@@ -105,7 +111,8 @@ public class FlightSearchService {
             }
             List<String> args = new ArrayList<>(List.of("--mode", kind == Kind.MULTI_CITY ? "multicity" : "oneway",
                     "--legs", legsJson, "--gl", market.country(), "--currency", market.currency(),
-                    "--adults", String.valueOf(adults)));
+                    "--adults", String.valueOf(adults), "--cabin", prefs.cabin()));
+            if (prefs.maxStops() != null) args.addAll(List.of("--max-stops", String.valueOf(prefs.maxStops())));
             Map<String, String> env = new LinkedHashMap<>();
             if (sample) {
                 args.add("--sample");
@@ -115,7 +122,7 @@ public class FlightSearchService {
             try {
                 if (!sample && props.fetchOnHost()) {
                     byte[] response = kept != null ? kept.value().getBytes(StandardCharsets.UTF_8)
-                            : HostFetch.get(serpApiUrl(kind, legs, market, adults));
+                            : HostFetch.get(serpApiUrl(kind, legs, market, adults, prefs));
                     String file = runner.putFile("serp-" + Integer.toHexString(cacheKey.hashCode()) + ".json", response);
                     args.addAll(List.of("--response-file", file));
                     raw = runner.run("search_flights.py", args, env);
@@ -154,6 +161,7 @@ public class FlightSearchService {
             ctx.ledger.put(id, q);
             quotes.add(q);
         }
+        if (quotes.isEmpty() && prefs.maxStops() != null) ctx.stopsLimitHidResults.set(true);
         return new SearchResult(quotes, quotes.isEmpty() ? "NO_RESULTS" : null);
     }
 
@@ -165,6 +173,15 @@ public class FlightSearchService {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** Google Flights travel_class: 1 economy, 2 premium economy, 3 business. Its stops: 1 nonstop, 2 up to one, 3 up to two. */
+    private static String travelClass(String cabin) {
+        return switch (cabin) {
+            case "premium_economy" -> "2";
+            case "business" -> "3";
+            default -> "1";
+        };
     }
 
     private static String path(List<Leg> legs) {

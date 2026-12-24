@@ -37,6 +37,10 @@
   .chips span { font-size: 13px; color: var(--muted); }
   .chip { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
   .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .prefs { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 16px; }
+  .prefs label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+  .prefs select { font: inherit; font-size: 14px; padding: 7px 10px; border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink); background: #fff; }
+  .prefs select:focus { outline: none; border-color: var(--accent); }
   .booked { margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--line); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .booked > b { font-size: 14px; }
   .filebtn { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 10px; border: 1.5px dashed #b7c4bd; color: var(--accent); cursor: pointer; background: #f3f8f5; max-width: 260px; }
@@ -170,6 +174,9 @@
     #readTicket { grid-column: 1 / -1; padding: 12px 14px; font-size: 15px; }
     .paid { display: flex; }
     .paid input { font-size: 16px; padding: 10px; flex: 1; min-width: 0; width: auto !important; }
+    .prefs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .prefs label { flex-direction: column; align-items: stretch; gap: 4px; }
+    .prefs select { font-size: 16px; padding: 10px; width: 100%; }
     .gorow { flex-direction: column; align-items: stretch; gap: 10px; }
     #go { width: 100%; padding: 15px 12px; font-size: 16px; white-space: nowrap; }
     #stage { text-align: center; }
@@ -217,6 +224,24 @@
       <button class="chip" type="button" data-trip="Singapore to Tokyo for 5 nights, then Seoul for 4 nights, then back to Singapore. Leaving 10 February 2027, 1 adult.">Tokyo + Seoul</button>
       <button class="chip" type="button" data-trip="Singapore to Bangkok for 4 nights, then Hong Kong for 4 nights, then back to Singapore. Leaving 3 March 2027, 2 adults.">Bangkok + Hong Kong</button>
       <button class="chip" type="button" data-trip="Singapore to Sydney for 6 nights, then Auckland for 5 nights, then back to Singapore. Leaving 20 May 2027, 1 adult.">Sydney + Auckland</button>
+    </div>
+
+    <div class="prefs">
+      <label>Cabin
+        <select id="cabin">
+          <option value="economy">Economy</option>
+          <option value="premium_economy">Premium economy</option>
+          <option value="business">Business</option>
+        </select>
+      </label>
+      <label>Stops
+        <select id="maxStops">
+          <option value="">Any number of stops</option>
+          <option value="0">Direct only</option>
+          <option value="1">Up to 1 stop</option>
+          <option value="2">Up to 2 stops</option>
+        </select>
+      </label>
     </div>
 
     <div class="booked">
@@ -305,6 +330,12 @@ function renderDesks() {
     `<span class="st ${esc(d.status)}">${esc(d.status)}</span></div><small>${esc(d.sandbox || '')}</small></div>`).join('');
 }
 
+function prefsLabel(t) {
+  const cabin = { economy: 'Economy', premium_economy: 'Premium economy', business: 'Business' }[t.cabin] || 'Economy';
+  const stops = t.maxStops == null ? 'any number of stops' : t.maxStops === 0 ? 'direct flights only' : `up to ${t.maxStops} stop${t.maxStops === 1 ? '' : 's'}`;
+  return `${cabin} · ${stops}`;
+}
+
 function renderResult(r) {
   const h = r.homeCurrency;
   if (r.sampleData) $('banner').innerHTML = '<div class="banner"><b>Sample data.</b> These prices are generated, not real fares.</div>';
@@ -315,7 +346,8 @@ function renderResult(r) {
   $('adviceSection').hidden = false;
   $('advice').innerHTML =
     `<div class="head"><div><div class="tagline">Cheapest way to buy</div><h3>${esc(best ? best.strategy : r.advice.headline)}</h3>` +
-    (best ? `<div class="meta">${esc(best.routePath)} · ${tickets(best.parts.length)} · pay in ${esc(best.payIn)}</div>` : '') + `</div>` +
+    (best ? `<div class="meta">${esc(best.routePath)} · ${tickets(best.parts.length)} · pay in ${esc(best.payIn)}</div>` : '') +
+    `<div class="meta">${esc(prefsLabel(r.trip))}</div></div>` +
     (best ? `<div class="bigprice"><b>${money(h, best.totalHome)}</b>` +
       (saving && base ? `<s>${money(h, base.totalHome)}</s><br><span class="save">Save ${money(h, best.savingHome)} · ${esc(best.savingPercent)}%</span>` : '') + `</div>` : '') +
     `</div><div class="body"><p class="headline">${esc(r.advice.headline)}</p><p>${esc(r.advice.recommendation)}</p>` +
@@ -389,7 +421,7 @@ $('go').onclick = async () => {
   ['deskSection', 'adviceSection', 'optionsSection', 'statsSection', 'ticketSection'].forEach(id => $(id).hidden = true);
   setStep(0);
   try {
-    const res = await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request: $('req').value, paidAmount: $('paidAmount').value ? Number($('paidAmount').value) : null, paidCurrency: $('paidCurrency').value || null }) });
+    const res = await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request: $('req').value, cabin: $('cabin').value, maxStops: $('maxStops').value === '' ? null : Number($('maxStops').value), paidAmount: $('paidAmount').value ? Number($('paidAmount').value) : null, paidCurrency: $('paidCurrency').value || null }) });
     const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
     for (;;) {
       const { value, done } = await reader.read(); if (done) break;
