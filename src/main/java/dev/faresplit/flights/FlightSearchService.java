@@ -9,6 +9,7 @@ import dev.faresplit.model.Models.Market;
 import dev.faresplit.model.Models.Quote;
 import dev.faresplit.model.Models.Route;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +22,10 @@ import tools.jackson.databind.json.JsonMapper;
  * The single door to flight prices. Runs the flight-search skill script in the caller's sandbox,
  * enforces the per-run search budget, de-duplicates identical searches, and records every result
  * in the run's quote ledger.
+ *
+ * <p>Flight-API calls are saved twice: identical searches inside a run share one result, and live
+ * results are kept between runs for a time-to-live ({@link SearchCache}). A reused result does not
+ * count against the run's search budget, and the activity log says how old it is.
  */
 @Service
 public class FlightSearchService {
@@ -29,10 +34,12 @@ public class FlightSearchService {
 
     private final FareSplitProperties props;
     private final JsonMapper json;
+    private final SearchCache shared;
 
-    public FlightSearchService(FareSplitProperties props, JsonMapper json) {
+    public FlightSearchService(FareSplitProperties props, JsonMapper json, SearchCache shared) {
         this.props = props;
         this.json = json;
+        this.shared = shared;
     }
 
     /** The same request the skill script builds, for when the app fetches on the sandbox's behalf. */
@@ -84,14 +91,22 @@ public class FlightSearchService {
             ctx.cacheHits.incrementAndGet();
             raw = (String) cached;
         } else {
-            if (!ctx.takeSearch()) {
+            boolean sample = props.sampleData() || ctx.forceSample;
+            // Between runs the app keeps what the flight API returned: the raw response when the app
+            // fetches (the sandbox still parses it), otherwise the script's output.
+            String sharedKey = (props.fetchOnHost() ? "response|" : "output|") + cacheKey;
+            SearchCache.Hit kept = sample ? null : shared.get(sharedKey);
+            if (kept != null) {
+                ctx.cacheHits.incrementAndGet();
+                ctx.log("cache", "%s %s %s: reused prices fetched %s ago, no flight-API call".formatted(market.code(),
+                        kind == Kind.MULTI_CITY ? "multi-city" : "one-way", path(legs), age(kept.age())));
+            } else if (!ctx.takeSearch()) {
                 return new SearchResult(List.of(), "SEARCH_BUDGET_EXHAUSTED");
             }
             List<String> args = new ArrayList<>(List.of("--mode", kind == Kind.MULTI_CITY ? "multicity" : "oneway",
                     "--legs", legsJson, "--gl", market.country(), "--currency", market.currency(),
                     "--adults", String.valueOf(adults)));
             Map<String, String> env = new LinkedHashMap<>();
-            boolean sample = props.sampleData() || ctx.forceSample;
             if (sample) {
                 args.add("--sample");
             } else if (!props.fetchOnHost()) {
@@ -99,11 +114,18 @@ public class FlightSearchService {
             }
             try {
                 if (!sample && props.fetchOnHost()) {
-                    byte[] response = HostFetch.get(serpApiUrl(kind, legs, market, adults));
+                    byte[] response = kept != null ? kept.value().getBytes(StandardCharsets.UTF_8)
+                            : HostFetch.get(serpApiUrl(kind, legs, market, adults));
                     String file = runner.putFile("serp-" + Integer.toHexString(cacheKey.hashCode()) + ".json", response);
                     args.addAll(List.of("--response-file", file));
+                    raw = runner.run("search_flights.py", args, env);
+                    if (kept == null && hasOptions(raw)) shared.put(sharedKey, new String(response, StandardCharsets.UTF_8));
+                } else if (kept != null) {
+                    raw = kept.value();
+                } else {
+                    raw = runner.run("search_flights.py", args, env);
+                    if (!sample && hasOptions(raw)) shared.put(sharedKey, raw);
                 }
-                raw = runner.run("search_flights.py", args, env);
             } catch (Exception e) {
                 return new SearchResult(List.of(), "SEARCH_FAILED: " + e.getMessage());
             }
@@ -133,5 +155,26 @@ public class FlightSearchService {
             quotes.add(q);
         }
         return new SearchResult(quotes, quotes.isEmpty() ? "NO_RESULTS" : null);
+    }
+
+    /** Only results with prices are worth keeping; errors and empty answers are fetched again next time. */
+    private boolean hasOptions(String raw) {
+        try {
+            JsonNode node = json.readTree(raw.substring(Math.max(0, raw.indexOf('{'))));
+            return (node.path("error").isNull() || node.path("error").isMissingNode()) && !node.path("options").isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String path(List<Leg> legs) {
+        StringBuilder b = new StringBuilder(legs.get(0).from());
+        for (Leg l : legs) b.append("→").append(l.to());
+        return b.toString();
+    }
+
+    private static String age(java.time.Duration d) {
+        return d.toMinutes() < 1 ? "under a minute" : d.toMinutes() < 60 ? d.toMinutes() + " min"
+                : d.toHours() + " h " + d.toMinutesPart() + " min";
     }
 }

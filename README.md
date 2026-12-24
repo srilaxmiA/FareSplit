@@ -79,7 +79,8 @@ Per agent: maximum LLM turns, maximum tool calls, token budget and wall-clock ti
 - Desks run in parallel on virtual threads, one sandbox each, so run time stays close to the slowest desk as you add countries.
 - `faresplit.max-parallel-desks` caps sandboxes in use across all concurrent runs.
 - Identical searches inside a run are served from cache.
-- The orchestrator keeps no state between runs, so the app can run as several instances behind a load balancer.
+- Live search results are also reused between runs for `faresplit.search-cache-ttl` (6 hours by default), so repeating a trip costs no flight-API calls. The activity log says when prices were reused and how old they are.
+- Apart from that search cache (files in `.faresplit-cache/`), the orchestrator keeps no state between runs, so the app can run as several instances behind a load balancer.
 - Token cost per agent stays flat as the trip grows, because contexts are isolated and compacted.
 
 ## Setup
@@ -116,7 +117,7 @@ Open http://localhost:8080.
 
 - **Not yet run against live services.** The pipeline is verified with a scripted model and sample fares. Daytona, Qwen and SerpApi calls are written against their SDKs and docs but have not been exercised with real keys.
 - **SerpApi details to confirm on first live run:** that `gl` changes prices, and that the price on a multi-city result is the total for the whole trip. The app treats it as the total.
-- **Quota:** one run uses up to 24 searches (3 countries × 2 orders × 4 searches). SerpApi's free tier is reported as about 250 a month. Lower `faresplit.max-markets` or keep the city order fixed to use 12.
+- **Quota:** one run uses up to 24 searches (3 countries × 2 orders × 4 searches). SerpApi's free tier is reported as about 250 a month. Lower `faresplit.max-markets` or keep the city order fixed to use 12. A trip that was already priced in the last 6 hours uses none; set `FARESPLIT_SEARCH_CACHE_TTL=0` to always fetch fresh prices.
 - **Daytona network:** on Daytona's lower tiers sandboxes have restricted internet access, so the flight API call from inside a sandbox may be blocked. If so, set `FARESPLIT_FETCH=host`: the app fetches the flight and exchange-rate data and each desk's sandbox still parses it. (Or set `FARESPLIT_EXECUTOR=local`, or ask Daytona for a tier with open network access.)
 - **Sample fares are generated**, so the savings they show mean nothing.
 - Point-of-sale differences in Google Flights data may be small. Airline sites can differ more, and some refuse foreign cards.

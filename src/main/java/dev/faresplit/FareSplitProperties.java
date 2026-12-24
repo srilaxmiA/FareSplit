@@ -13,6 +13,7 @@ public record FareSplitProperties(
         int maxMarkets,             // how many country desks (sub-agents) per run
         int maxParallelDesks,       // how many desks (and sandboxes) run at the same time
         int maxSearchesPerRun,      // hard cap on flight searches per run (protects API quota)
+        Duration searchCacheTtl,    // how long live search results are reused between runs; 0 = never
         double cardFxFeePercent,    // assumed card fee when paying in a foreign currency
         Duration runTimeout,
         PublicLimit publicLimit,    // limits for visitors who arrive through a public link (tunnel or proxy)
