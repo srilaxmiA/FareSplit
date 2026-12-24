@@ -37,8 +37,12 @@ public class FxService {
     }
 
     public Rates fetch(ScriptRunner runner, String base) {
+        return fetch(runner, base, false);
+    }
+
+    public Rates fetch(ScriptRunner runner, String base, boolean forceSample) {
         List<String> args = new ArrayList<>(List.of("--base", base));
-        if (props.sampleData()) {
+        if (props.sampleData() || forceSample) {
             args.add("--sample");
         } else if (props.fetchOnHost()) {
             byte[] response = HostFetch.get("https://open.er-api.com/v6/latest/" + base);

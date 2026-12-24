@@ -15,6 +15,7 @@ public record FareSplitProperties(
         int maxSearchesPerRun,      // hard cap on flight searches per run (protects API quota)
         double cardFxFeePercent,    // assumed card fee when paying in a foreign currency
         Duration runTimeout,
+        PublicLimit publicLimit,    // limits for visitors who arrive through a public link (tunnel or proxy)
         DeskLlm deskLlm,
         VisionLlm visionLlm,        // model that reads ticket images (e.g. qwen3-vl-plus)            // optional second model for the country desks (e.g. Nosana)
         Agent agent) {
@@ -25,6 +26,11 @@ public record FareSplitProperties(
                     && model != null && !model.isBlank();
         }
     }
+
+    public record PublicLimit(
+            int runsPerVisitorPerHour,        // trip runs one visitor may start per hour
+            int ticketReadsPerVisitorPerHour, // ticket images one visitor may upload per hour
+            int liveRuns) {}                  // runs on live fares for all visitors together; after that, sample fares
 
     public record VisionLlm(String baseUrl, String apiKey, String model) {}
 

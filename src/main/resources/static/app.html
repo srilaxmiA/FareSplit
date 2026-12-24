@@ -159,6 +159,36 @@
     .bigprice { text-align: left; }
     .vs { grid-template-columns: 1fr; } .vs .arrow { display: none; }
     .bar, details.parts { margin-left: 0; }
+    .wrap { padding: 0 16px; }
+    header { padding: 26px 0 108px; }
+    .search { padding: 18px 16px; border-radius: 16px; }
+    textarea { height: 132px; font-size: 16px; }
+    .chip { font-size: 14px; padding: 8px 14px; }
+    .booked { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .booked > b { grid-column: 1 / -1; }
+    .filebtn { grid-column: 1 / -1; max-width: none; justify-content: center; padding: 12px 14px; font-size: 15px; }
+    #readTicket { grid-column: 1 / -1; padding: 12px 14px; font-size: 15px; }
+    .paid { display: flex; }
+    .paid input { font-size: 16px; padding: 10px; flex: 1; min-width: 0; width: auto !important; }
+    .gorow { flex-direction: column; align-items: stretch; gap: 10px; }
+    #go { width: 100%; padding: 15px 12px; font-size: 16px; white-space: nowrap; }
+    #stage { text-align: center; }
+    .stepi { padding: 9px 10px; font-size: 12.5px; }
+    .desks { grid-template-columns: 1fr; }
+    .winner .head { padding: 18px 16px; gap: 12px; }
+    .winner .body { padding: 16px; }
+    .winner h3 { font-size: 20px; }
+    .tcard { padding: 16px; }
+    .opt { padding: 14px; }
+    .opt .row1 { grid-template-columns: 34px 1fr; }
+    .opt .amt { grid-column: 2; text-align: left; margin-top: 6px; white-space: normal; }
+    .opt .amt small { white-space: nowrap; }
+    .opt .amt b { display: inline; margin-right: 8px; }
+    details.parts summary { padding: 6px 0; }
+    details.hood { padding: 2px 14px; }
+    details.hood > summary small { display: block; margin: 2px 0 0; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    h2 { font-size: 19px; margin-top: 30px; }
   }
 </style>
 </head>
@@ -277,7 +307,7 @@ function renderDesks() {
 
 function renderResult(r) {
   const h = r.homeCurrency;
-  if (r.sampleData) $('banner').innerHTML = '<div class="banner"><b>Sample data.</b> No flight API key is set, so these prices are generated, not real fares.</div>';
+  if (r.sampleData) $('banner').innerHTML = '<div class="banner"><b>Sample data.</b> These prices are generated, not real fares.</div>';
   if (r.warnings.length) $('banner').innerHTML += r.warnings.map(w => `<div class="banner">${esc(w)}</div>`).join('');
 
   const best = r.options[0], base = r.options.find(o => o.baseline);

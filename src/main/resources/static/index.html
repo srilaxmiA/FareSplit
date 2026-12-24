@@ -95,6 +95,14 @@
   .close { background: var(--deep); color: #fff; text-align: center; padding: 84px 0; }
   .close h2 { margin-bottom: 10px; }
   .close p { color: #c5d6cd; margin: 0 0 28px; font-size: 17px; }
+  .scan { display: flex; align-items: center; justify-content: center; gap: 28px; margin: 44px auto 0; padding: 24px 28px; max-width: 620px; text-align: left; border: 1px solid rgba(255,255,255,.16); border-radius: 16px; background: rgba(255,255,255,.04); }
+  .scan[hidden] { display: none; }
+  .scan .qr { flex: none; width: 200px; height: 200px; padding: 8px; background: #fff; border-radius: 12px; }
+  .scan .qr svg { display: block; width: 100%; height: 100%; }
+  .scan h3 { margin: 0 0 6px; font-size: 20px; }
+  .scan p { margin: 0 0 6px; font-size: 15px; }
+  .scan a { color: var(--gold); font-weight: 700; font-size: 15px; word-break: break-all; }
+  @media (max-width: 560px) { .scan { flex-direction: column; text-align: center; gap: 18px; padding: 20px; } }
   footer { background: var(--deep); color: #8fa59b; font-size: 13px; padding: 22px 0 30px; border-top: 1px solid rgba(255,255,255,.08); text-align: center; }
 
   @media (max-width: 880px) {
@@ -106,6 +114,24 @@
     nav ul li.hide { display: none; }
     header { padding: 52px 0 60px; }
     section { padding: 56px 0; }
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 0 18px; }
+    header { padding: 36px 0 48px; }
+    .hero { gap: 34px; }
+    .lead { font-size: 17px; margin-bottom: 24px; }
+    .cta { flex-direction: column; }
+    .cta .btn { text-align: center; padding: 14px 20px; }
+    .result { padding: 14px; border-radius: 14px; }
+    .opt { flex-direction: column; align-items: flex-start; gap: 6px; }
+    .opt .price { text-align: left; }
+    .opt .price small { display: inline; margin-left: 8px; }
+    section { padding: 44px 0; }
+    .intro { font-size: 16px; margin-bottom: 26px; }
+    .card { padding: 20px; }
+    .stack { grid-template-columns: 1fr; }
+    .close { padding: 56px 0; }
+    .close .btn { display: block; }
   }
 </style>
 </head>
@@ -223,8 +249,36 @@
     <h2>See it price a trip, live</h2>
     <p>Type a trip, watch the country desks run in parallel, and get a ranked answer.</p>
     <a class="btn" href="/app.html">Try the live demo &rarr;</a>
+    <div class="scan" id="scan" hidden>
+      <div class="qr" id="qr" role="img" aria-label="QR code that opens the live demo"></div>
+      <div>
+        <h3>Scan to try it on your phone</h3>
+        <p>Point your camera at the code, or open</p>
+        <a id="scanUrl" href="/app.html"></a>
+      </div>
+    </div>
   </div>
 </div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+  // The QR code points at this site's public address. On localhost there is nothing a phone could
+  // open, so it stays hidden unless a public address is passed as ?share=https://...
+  (function () {
+    var local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    var share = new URLSearchParams(location.search).get('share');
+    var base = share ? share.replace(/\/+$/, '') : (local ? null : location.origin);
+    if (!base || !/^https?:\/\//.test(base) || typeof qrcode !== 'function') return;
+    var url = base + '/app.html';
+    var qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    document.getElementById('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    var link = document.getElementById('scanUrl');
+    link.href = url;
+    link.textContent = url.replace(/^https?:\/\//, '');
+    document.getElementById('scan').hidden = false;
+  })();
+</script>
 <footer><div class="wrap">FareSplit &middot; built for the Daytona HackSprint Singapore</div></footer>
 
 </body>

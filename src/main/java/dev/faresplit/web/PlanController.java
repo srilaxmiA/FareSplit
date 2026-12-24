@@ -18,7 +18,11 @@ public class PlanController {
 
     private final dev.faresplit.agents.TicketReaderAgent ticketReader;
 
-    public PlanController(Orchestrator orchestrator, JsonMapper json, dev.faresplit.agents.TicketReaderAgent ticketReader) {
+    private final PublicLimiter limiter;
+
+    public PlanController(Orchestrator orchestrator, JsonMapper json, dev.faresplit.agents.TicketReaderAgent ticketReader,
+            PublicLimiter limiter) {
+        this.limiter = limiter;
         this.ticketReader = ticketReader;
         this.orchestrator = orchestrator;
         this.json = json;
@@ -57,7 +61,12 @@ public class PlanController {
     /** Reads an uploaded ticket image into a trip sentence and the price paid, for the traveller to confirm. */
     @PostMapping(path = "/api/ticket", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public org.springframework.http.ResponseEntity<Object> ticket(
-            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            jakarta.servlet.http.HttpServletRequest http) {
+        if (!limiter.allowTicketRead(http)) {
+            return org.springframework.http.ResponseEntity.status(429)
+                    .body(Map.of("error", "You have reached the ticket-upload limit for this demo. Try again in an hour."));
+        }
         String type = file.getContentType() == null ? "" : file.getContentType();
         if (file.isEmpty() || !java.util.Set.of("image/png", "image/jpeg", "image/webp").contains(type)) {
             return org.springframework.http.ResponseEntity.badRequest()
@@ -74,11 +83,18 @@ public class PlanController {
 
     /** Streams progress events while the agents work, then one "result" (or "error") event. */
     @PostMapping(path = "/api/plan", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter plan(@RequestBody PlanRequest body) {
+    public SseEmitter plan(@RequestBody PlanRequest body, jakarta.servlet.http.HttpServletRequest http) {
         SseEmitter emitter = new SseEmitter(0L);
+        PublicLimiter.Decision decision = limiter.startRun(http);
         Thread.ofVirtual().name("run").start(() -> {
             try {
-                var run = orchestrator.runDetailed(body.request(), (type, data) -> send(emitter, type, data));
+                if (!decision.allowed()) {
+                    send(emitter, "error", Map.of("message", PublicLimiter.RUN_LIMIT_MESSAGE));
+                    emitter.complete();
+                    return;
+                }
+                var run = orchestrator.runDetailed(body.request(), (type, data) -> send(emitter, type, data),
+                        decision.forceSample());
                 var comparison = compare(body, run);
                 if (comparison != null) send(emitter, "ticket", comparison);
                 send(emitter, "result", run.report());
@@ -95,9 +111,15 @@ public class PlanController {
      * agent teams (for example Alook agents) that call FareSplit as a tool with curl.
      */
     @PostMapping(path = "/api/plan/sync", produces = MediaType.APPLICATION_JSON_VALUE)
-    public org.springframework.http.ResponseEntity<Object> planSync(@RequestBody PlanRequest body) {
+    public org.springframework.http.ResponseEntity<Object> planSync(@RequestBody PlanRequest body,
+            jakarta.servlet.http.HttpServletRequest http) {
+        PublicLimiter.Decision decision = limiter.startRun(http);
+        if (!decision.allowed()) {
+            return org.springframework.http.ResponseEntity.status(429).body(Map.of("error", PublicLimiter.RUN_LIMIT_MESSAGE));
+        }
         try {
-            return org.springframework.http.ResponseEntity.ok(orchestrator.run(body.request(), (type, data) -> {}));
+            return org.springframework.http.ResponseEntity.ok(
+                    orchestrator.runDetailed(body.request(), (type, data) -> {}, decision.forceSample()).report());
         } catch (IllegalArgumentException e) {
             return org.springframework.http.ResponseEntity.badRequest().body(Map.of("error", String.valueOf(e.getMessage())));
         } catch (Exception e) {

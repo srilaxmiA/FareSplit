@@ -22,6 +22,8 @@ public class RunContext {
     public final List<AgentStats> agentStats = new CopyOnWriteArrayList<>();
     public final List<String> warnings = new CopyOnWriteArrayList<>();
     public final AtomicInteger cacheHits = new AtomicInteger();
+    /** True when this run must use sample fares even though a flight API key is set (public demo limit reached). */
+    public volatile boolean forceSample;
 
     public RunContext(int searchBudget, BiConsumer<String, Object> sink) {
         this.searchBudget = searchBudget;

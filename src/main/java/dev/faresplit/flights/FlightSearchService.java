@@ -91,13 +91,14 @@ public class FlightSearchService {
                     "--legs", legsJson, "--gl", market.country(), "--currency", market.currency(),
                     "--adults", String.valueOf(adults)));
             Map<String, String> env = new LinkedHashMap<>();
-            if (props.sampleData()) {
+            boolean sample = props.sampleData() || ctx.forceSample;
+            if (sample) {
                 args.add("--sample");
             } else if (!props.fetchOnHost()) {
                 env.put("SERPAPI_KEY", props.serpapiKey());
             }
             try {
-                if (!props.sampleData() && props.fetchOnHost()) {
+                if (!sample && props.fetchOnHost()) {
                     byte[] response = HostFetch.get(serpApiUrl(kind, legs, market, adults));
                     String file = runner.putFile("serp-" + Integer.toHexString(cacheKey.hashCode()) + ".json", response);
                     args.addAll(List.of("--response-file", file));

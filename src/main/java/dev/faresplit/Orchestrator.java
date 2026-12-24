@@ -70,7 +70,16 @@ public class Orchestrator {
     }
 
     public RunResult runDetailed(String request, BiConsumer<String, Object> events) {
+        return runDetailed(request, events, false);
+    }
+
+    /** forceSample: price this run on sample fares even if a flight API key is set (public demo limit reached). */
+    public RunResult runDetailed(String request, BiConsumer<String, Object> events, boolean forceSample) {
         RunContext ctx = new RunContext(props.maxSearchesPerRun(), events);
+        ctx.forceSample = forceSample && !props.sampleData();
+        if (ctx.forceSample) {
+            ctx.warnings.add("The live-price limit for this public demo has been reached, so this run uses sample fares.");
+        }
 
         ctx.emit("stage", "Understanding the trip");
         TripRequest trip = intake.parse(request, ctx);
@@ -83,7 +92,7 @@ public class Orchestrator {
         ctx.emit("stage", "Pricing in " + markets.size() + " countries in parallel");
         CompletableFuture<FxService.Rates> rates = CompletableFuture.supplyAsync(() -> {
             try (ScriptRunner runner = runners.open("fx")) {
-                return fx.fetch(runner, home);
+                return fx.fetch(runner, home, ctx.forceSample);
             }
         }, workers);
         Map<Market, CompletableFuture<List<DeskPick>>> futures = new LinkedHashMap<>();
@@ -119,7 +128,7 @@ public class Orchestrator {
         usage.put("fxSource", rates.join().source());
         usage.put("mainModel", loop.mainModelName());
         usage.put("deskModel", loop.deskModelName());
-        return new RunResult(new FareReport(trip, home, props.sampleData(), options, advice,
+        return new RunResult(new FareReport(trip, home, props.sampleData() || ctx.forceSample, options, advice,
                 List.copyOf(ctx.agentStats), usage, List.copyOf(ctx.warnings)), Map.copyOf(ctx.ledger), rates.join());
     }
 
