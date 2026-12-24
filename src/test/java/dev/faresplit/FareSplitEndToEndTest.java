@@ -46,12 +46,11 @@ class FareSplitEndToEndTest {
                         : call("priceMultiCity", "{\"routeId\":\"R1\"}");
             }
             return switch (t.toolResults()) {
-                case 0 -> call("loadSkill", "{\"name\":\"flight-search\"}");
-                case 1 -> call("priceMultiCity", "{\"routeId\":\"R1\"}");
-                case 2, 3, 4 -> call("priceOneWay", "{\"routeId\":\"R1\",\"legNumber\":" + (t.toolResults() - 1) + "}");
+                case 0 -> call("priceMultiCity", "{\"routeId\":\"R1\"}");
+                case 1, 2, 3 -> call("priceOneWay", "{\"routeId\":\"R1\",\"legNumber\":" + t.toolResults() + "}");
                 default -> say("{\"picks\":[{\"routeId\":\"R1\",\"multiCityQuoteId\":\"" + mk + "-R1-MC-1\",\"oneWayQuoteIds\":[\""
                         + mk + "-R1-L1-1\",\"" + mk + "-R1-L2-" + (mk.equals("JP") ? 9 : 1) + "\",\"" + mk
-                        + "-R1-L3-1\"]}],\"notes\":\"done\"}");
+                        + "-R1-L3-1\"]}]}");
             };
         }
         // advisor

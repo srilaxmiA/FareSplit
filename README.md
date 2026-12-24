@@ -32,7 +32,7 @@ Fares differ by point of sale, but a VPN is the wrong tool: prices usually follo
             └─┬─────┬──────┬─┘
      parallel │     │      │      one sub-agent per country, each with a FRESH context
         ┌─────▼─┐ ┌─▼────┐ ┌▼─────┐ and its OWN Daytona sandbox
-        │SG desk│ │JP desk│ │KR desk│  tools: priceMultiCity, priceOneWay, loadSkill
+        │SG desk│ │JP desk│ │KR desk│  tools: priceMultiCity, priceOneWay
         └─────┬─┘ └─┬────┘ └┬─────┘  answer: quote ids only
               │     │       │
             ┌─▼─────▼───────▼─┐
@@ -65,8 +65,8 @@ Fares differ by point of sale, but a VPN is the wrong tool: prices usually follo
 ### Context control and context rot
 
 - **Isolation:** each sub-agent starts with a fresh context holding only its own task. Agents exchange small records, never transcripts. The advisor sees a fact sheet of a few lines.
-- **Skills on demand:** a system prompt carries one line per skill; the full instructions load only when the agent calls `loadSkill`.
-- **Small tool results:** at most four options per search, one line each, capped in length. Raw data stays in the ledger.
+- **Skills on demand:** the advisor's system prompt carries one line per skill; the full instructions load only when it calls `loadSkill`. A desk has a single skill it always needs, so code puts it in the desk's prompt and saves a model turn.
+- **Small tool results:** at most four options per search, one short line each (quote id, price, duration, stops). Airlines, times and raw data stay in the ledger.
 - **Compaction:** only the newest tool results stay in the prompt in full; older ones shrink to a stub.
 - **No shared chat memory.** A retry runs in a new context with only the feedback added.
 

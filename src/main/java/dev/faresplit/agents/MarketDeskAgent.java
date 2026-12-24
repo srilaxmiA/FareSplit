@@ -14,7 +14,6 @@ import dev.faresplit.model.Models.Market;
 import dev.faresplit.model.Models.Quote;
 import dev.faresplit.model.Models.Route;
 import dev.faresplit.skills.SkillRegistry;
-import dev.faresplit.skills.SkillTools;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -28,17 +27,19 @@ import org.springframework.stereotype.Component;
  * Agent 2 (one per market, run in parallel): a sub-agent with its own context and its own sandbox.
  * It can only pick a route id and a leg number, so it cannot invent airports, dates or prices. Its
  * answer is a list of quote ids; every id is checked against the ledger, and code fills any gap.
+ *
+ * <p>Token use: a desk has exactly one skill and always needs it, so code puts that skill in the
+ * system prompt instead of spending a model turn on loadSkill. Tool results carry only the columns
+ * the skill's rules use (price, duration, stops); airlines and times stay in the ledger.
  */
 @Component
 public class MarketDeskAgent {
 
     private static final String SYSTEM = """
             You are the %s fare desk. You price a trip as it is sold in %s, in %s.
-            Skills (call loadSkill(name) to read one before you start):
             %s
-            Report quote ids only. Never write a price, an airline or a time in your answer.
-            Reply with JSON only, in exactly this shape:
-            {"picks":[{"routeId":"R1","multiCityQuoteId":"..","oneWayQuoteIds":["..",".."]}],"notes":"one short sentence"}
+            Reply with JSON only, no prose and no prices, in exactly this shape:
+            {"picks":[{"routeId":"R1","multiCityQuoteId":"..","oneWayQuoteIds":["..",".."]}]}
             """;
 
     private final AgentLoop loop;
@@ -67,16 +68,16 @@ public class MarketDeskAgent {
             this.adults = adults;
         }
 
-        @Tool(description = "Price a whole route as ONE multi-city ticket in this market. Returns up to 4 options, one per line, each starting with its quote id.")
-        public String priceMultiCity(@ToolParam(description = "Route id, e.g. R1") String routeId) {
+        @Tool(description = "Price a whole route as one multi-city ticket.")
+        public String priceMultiCity(@ToolParam(description = "e.g. R1") String routeId) {
             Route route = routes.get(routeId);
             if (route == null) return "INVALID_ROUTE. Valid: " + routes.keySet();
             return render(search.search(ctx, runner, market, route, Kind.MULTI_CITY, 0, adults));
         }
 
-        @Tool(description = "Price ONE leg of a route as a separate one-way ticket in this market. Returns up to 4 options, one per line, each starting with its quote id.")
-        public String priceOneWay(@ToolParam(description = "Route id, e.g. R1") String routeId,
-                @ToolParam(description = "Leg number, starting at 1") int legNumber) {
+        @Tool(description = "Price one leg of a route as a separate one-way ticket.")
+        public String priceOneWay(@ToolParam(description = "e.g. R1") String routeId,
+                @ToolParam(description = "starts at 1") int legNumber) {
             Route route = routes.get(routeId);
             if (route == null) return "INVALID_ROUTE. Valid: " + routes.keySet();
             if (legNumber < 1 || legNumber > route.legs().size()) return "INVALID_LEG. Valid: 1 to " + route.legs().size();
@@ -89,10 +90,10 @@ public class MarketDeskAgent {
         }
     }
 
+    /** One option as the desk sees it: quote id | price | duration | stops. Everything else stays in the ledger. */
     static String line(Quote q) {
-        return "%s | %s %s | %s | %s→%s | %dh%02d | %s".formatted(q.id(), q.currency(), q.price().toPlainString(),
-                q.airlines(), q.depart(), q.arrive(), q.durationMin() / 60, q.durationMin() % 60,
-                q.stops() == 0 ? "nonstop" : q.stops() + " stop(s)");
+        return "%s | %s | %dh%02d | %s".formatted(q.id(), q.price().toPlainString(), q.durationMin() / 60,
+                q.durationMin() % 60, q.stops() == 0 ? "nonstop" : q.stops() + " stop" + (q.stops() == 1 ? "" : "s"));
     }
 
     /** Returns one validated pick per route. Never returns an id that is not in the ledger. */
@@ -104,8 +105,8 @@ public class MarketDeskAgent {
                         .collect(Collectors.joining(", ")))
                 .collect(Collectors.joining("\n"));
         var result = loop.run(new AgentLoop.Spec(name,
-                SYSTEM.formatted(market.code(), market.code(), market.currency(), skills.index("flight-search")),
-                task, List.of(new DeskTools(ctx, runner, market, routes, adults), new SkillTools(skills, "flight-search"))),
+                SYSTEM.formatted(market.code(), market.code(), market.currency(), skills.get("flight-search").body()),
+                task, List.of(new DeskTools(ctx, runner, market, routes, adults))),
                 ctx);
         DeskAnswer answer = Json.parse(result.text(), DeskAnswer.class);
 

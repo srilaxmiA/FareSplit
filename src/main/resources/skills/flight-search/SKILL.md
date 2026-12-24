@@ -2,19 +2,13 @@
 name: flight-search
 description: How to price a route with the pricing tools and choose between the options they return.
 ---
-# Flight search
+Price every route in one turn: call `priceMultiCity(routeId)` once per route and `priceOneWay(routeId, legNumber)`
+once per leg, all together. Never repeat a call.
 
-You price ONE market (point of sale). The tools already know your market, the routes and the dates.
+Each result line is `quote id | price | duration | stops`. Pick one quote id per search:
+- the cheapest, unless
+- another option costs at most 5% more and is nonstop or over 4 hours shorter;
+- avoid 2 or more stops when anything else exists.
 
-1. For each route, call `priceMultiCity(routeId)` once. It prices the whole trip as a single ticket.
-2. For each route, call `priceOneWay(routeId, legNumber)` once per leg. It prices that leg as a separate ticket.
-3. Never repeat a call you already made. Results do not change.
-4. Each result line starts with a quote id, for example `SG-R1-L2-1`. Quote ids are the only thing you report.
-
-Choosing an option for a leg:
-- Default to the cheapest.
-- Prefer a slightly dearer option (within 5%) when it is nonstop or more than 4 hours shorter.
-- Avoid options with 2 or more stops unless nothing else exists.
-
-If a tool returns `NO_RESULTS` or an error, leave that quote out. Do not guess. If a tool says the budget is
-exhausted, stop calling tools and answer with what you have.
+If a search returns `NO_RESULTS` or an error, leave that quote out and do not guess. If the budget is exhausted,
+stop calling tools and answer with what you have.
