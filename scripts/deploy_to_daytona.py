@@ -16,7 +16,9 @@ import time
 
 JAR = "target/faresplit-0.1.0.jar"
 KEYS = ("DAYTONA_API_KEY", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "SERPAPI_KEY",
-        "NOSANA_BASE_URL", "NOSANA_API_KEY", "NOSANA_MODEL")
+        "NOSANA_BASE_URL", "NOSANA_API_KEY", "NOSANA_MODEL",
+        "VISION_BASE_URL", "VISION_API_KEY", "VISION_MODEL",
+        "FARESPLIT_FETCH", "FARESPLIT_SEARCH_CACHE_TTL")
 
 
 def read_env(path=".env"):
