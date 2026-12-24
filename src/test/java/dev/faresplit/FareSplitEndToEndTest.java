@@ -71,6 +71,9 @@ class FareSplitEndToEndTest {
         registry.add("spring.ai.openai.api-key", () -> "test");
         registry.add("faresplit.executor", () -> "local");
         registry.add("faresplit.serpapi-key", () -> "");
+        // Offline means offline: ignore a desk model (e.g. Nosana) or search cache set in the developer's .env.
+        registry.add("faresplit.desk-llm.model", () -> "");
+        registry.add("faresplit.search-cache-ttl", () -> "0");
     }
 
     @AfterAll
